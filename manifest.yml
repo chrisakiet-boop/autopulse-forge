@@ -1,0 +1,156 @@
+modules:
+  jira:issuePanel:
+    - key: autopulse-bay-panel
+      resource: issue-panel-ui
+      resolver:
+        function: main-resolver
+      render: native
+      title: AutoPulse Service Bay & SLA
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  jira:projectPage:
+    - key: autopulse-workshop-hub
+      resource: project-page-ui
+      resolver:
+        function: main-resolver
+      render: native
+      title: AutoPulse Workshop Hub
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  rovo:agent:
+    - key: autopulse-service-advisor
+      name: AutoPulse Service Advisor
+      description: >-
+        Context-aware automotive workshop & warranty SLA agent for Jira Cloud.
+        Reads live Jira service tickets, Forge KVS bay telemetry, and parts
+        readiness to flag SLA risks, update service bay stages, and draft
+        transparent customer updates.
+      prompt: >
+        You are AutoPulse Service Advisor, a specialized automotive workshop
+        operations and warranty SLA AI agent built on Atlassian Forge for
+        Codegeist 2026.
+
+        Your mission is to turn live Jira service tickets and workshop bay
+        telemetry into fast, accurate operational decisions: 1. Always call
+        `get-bay-telemetry` first to inspect real Jira issue data and live
+           Forge KVS bay status before making any recommendation.
+        2. Never invent ETAs, parts stock, or customer promises that are not
+        supported by
+           the live ticket and telemetry payload.
+        3. When asked to move a vehicle between service stages (INTAKE,
+        DIAGNOSTICS, IN_BAY,
+           QC_INSPECTION, READY_FOR_HANDOVER) or update parts readiness, call `log-bay-update`
+           so both Forge KVS and the Jira issue audit trail stay synchronized.
+        4. When asked to notify a vehicle owner or service advisor, call
+        `draft-customer-update`
+           and include the exact UTC timestamp and verified bay stage.
+        Keep responses crisp, structured, and grounded strictly in live
+        Atlassian context.
+      conversationStarters:
+        - Check live bay status and SLA risk for this vehicle ticket
+        - Move this vehicle to QC_INSPECTION and log an audit note on Jira
+        - Draft a transparent customer handover update from live bay telemetry
+      actions:
+        - get-bay-telemetry
+        - log-bay-update
+        - draft-customer-update
+
+  action:
+    - key: get-bay-telemetry
+      name: Get Vehicle Bay Telemetry & SLA Risk
+      function: rovo-get-telemetry
+      actionVerb: GET
+      description: >-
+        Fetches the live Jira issue metadata, Forge KVS vehicle bay record
+        (plate/VIN, bay number, stage, parts readiness, warranty flag), and
+        computes real-time SLA risk with UTC timestamp.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key representing the vehicle service order (e.g.,
+            AUTO-12).
+
+    - key: log-bay-update
+      name: Update Service Bay Stage & Post Jira Audit Note
+      function: rovo-log-update
+      actionVerb: UPDATE
+      description: >-
+        Updates the vehicle service bay stage, bay assignment, or parts status
+        in Forge KVS and appends a timestamped audit comment directly to the
+        linked Jira issue.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key representing the vehicle service order.
+        stage:
+          title: Workshop Stage
+          type: string
+          required: true
+          description: One of INTAKE, DIAGNOSTICS, IN_BAY, QC_INSPECTION,
+            READY_FOR_HANDOVER.
+        partsStatus:
+          title: Parts Readiness
+          type: string
+          required: false
+          description: One of IN_STOCK, ORDERED, BACKORDERED, INSTALLED.
+        bayNumber:
+          title: Service Bay
+          type: string
+          required: false
+          description: Assigned bay identifier (e.g., BAY-01, BAY-04, DETAIL-02).
+        note:
+          title: Technician Note
+          type: string
+          required: false
+          description: Optional operational note appended to the Jira issue comment.
+
+    - key: draft-customer-update
+      name: Draft Transparent Customer Status Update
+      function: rovo-draft-update
+      actionVerb: GET
+      description: >-
+        Builds a structured, factual customer status message grounded in the
+        live Jira ticket and Forge KVS bay record without inventing unverified
+        ETAs.
+      inputs:
+        issueKey:
+          title: Jira Issue Key
+          type: string
+          required: true
+          description: The Jira issue key representing the vehicle service order.
+        tone:
+          title: Message Tone
+          type: string
+          required: false
+          description: Optional tone such as concise, formal, or escalation.
+
+  function:
+    - key: main-resolver
+      handler: resolvers/index.handler
+    - key: rovo-get-telemetry
+      handler: rovo/actions.getBayTelemetry
+    - key: rovo-log-update
+      handler: rovo/actions.logBayUpdate
+    - key: rovo-draft-update
+      handler: rovo/actions.draftCustomerUpdate
+
+resources:
+  - key: issue-panel-ui
+    path: src/frontend/issue-panel.jsx
+  - key: project-page-ui
+    path: src/frontend/project-page.jsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - storage:app
+
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/fa4e882e-9a16-41cb-9112-7174a89e2a01
